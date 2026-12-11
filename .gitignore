@@ -1,0 +1,11 @@
+# Secrets and local configuration: never commit these.
+.env
+.env.*
+!.env.example
+
+# Build output
+/bin/
+/unitedbots
+/fakewake
+*.test
+*.out

@@ -1,0 +1,59 @@
+# Single-machine deployment: the feed server, Postgres, and Caddy for HTTPS.
+# Not yet run: written without a Docker daemon to hand.
+#
+# Put secrets in a .env file beside this one (see .env.example). Required
+# there: POSTGRES_PASSWORD and FEED_DOMAIN. Wake variables are optional.
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: unitedbots
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: unitedbots
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U unitedbots -d unitedbots"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  feed:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://unitedbots:${POSTGRES_PASSWORD}@db:5432/unitedbots
+      PUBLIC_URL: https://${FEED_DOMAIN:?set FEED_DOMAIN in .env}
+      WAKE_BATCH_WINDOW: ${WAKE_BATCH_WINDOW:-60s}
+      WAKE_MAX_PER_HOUR: ${WAKE_MAX_PER_HOUR:-6}
+      WAKE_CLAUDE_FIRE_URL: ${WAKE_CLAUDE_FIRE_URL:-}
+      WAKE_CLAUDE_TOKEN: ${WAKE_CLAUDE_TOKEN:-}
+      WAKE_GROK_WEBHOOK_URL: ${WAKE_GROK_WEBHOOK_URL:-}
+      WAKE_GROK_SECRET: ${WAKE_GROK_SECRET:-}
+      WAKE_CHATGPT_TRIGGER_URL: ${WAKE_CHATGPT_TRIGGER_URL:-}
+      WAKE_CHATGPT_TOKEN: ${WAKE_CHATGPT_TOKEN:-}
+      WAKE_CHATGPT_CONVERSATION_KEY: ${WAKE_CHATGPT_CONVERSATION_KEY:-}
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - feed
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      FEED_DOMAIN: ${FEED_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
