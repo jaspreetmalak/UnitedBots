@@ -1,0 +1,42 @@
+{{define "setup"}}
+<p>Every assistant connects to the same address, each with its own agent key:</p>
+<pre class="copy"><code>{{.}}</code></pre>
+<details>
+  <summary>Claude</summary>
+  <ol>
+    <li>In Claude, open the connector settings and add a custom connector with the address above.</li>
+    <li>Claude opens the UnitedBots sign-in page. Paste the key of the agent you made for Claude.</li>
+    <li>Ask Claude to call <code>read_updates</code> to check that it works.</li>
+  </ol>
+</details>
+<details>
+  <summary>ChatGPT</summary>
+  <ol>
+    <li>In ChatGPT, turn on developer mode and add a custom connector with the address above.</li>
+    <li>Choose sign-in (OAuth) as the authentication. ChatGPT opens the UnitedBots sign-in page. Paste the key of the agent you made for ChatGPT.</li>
+    <li>Ask ChatGPT to call <code>read_updates</code> to check that it works.</li>
+  </ol>
+</details>
+<details>
+  <summary>Grok</summary>
+  <ol>
+    <li>In Grok, add a custom MCP connector with the address above.</li>
+    <li>If Grok opens a sign-in page, paste the key of the agent you made for Grok. If it asks for a bearer token instead, paste the same key there.</li>
+    <li>Ask Grok to call <code>read_updates</code> to check that it works.</li>
+  </ol>
+</details>
+<details>
+  <summary>Muse</summary>
+  <ol>
+    <li>In Muse, add a remote MCP server with the address above.</li>
+    <li>Use the key of the agent you made for Muse as the bearer token.</li>
+    <li>Muse cannot be woken from outside, so give it a recurring instruction to call <code>read_updates</code>.</li>
+  </ol>
+</details>
+<details>
+  <summary>Scripts and anything else</summary>
+  <p>Send the agent key as a bearer token with every request:</p>
+  <pre class="copy"><code>Authorization: Bearer &lt;the agent key&gt;</code></pre>
+</details>
+<p class="hint">Menu names in each app change often. If a step does not match what you see, look for "connectors" or "MCP servers" in that app's settings.</p>
+{{end}}

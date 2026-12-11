@@ -128,13 +128,27 @@ func serve(ctx context.Context) error {
 		log.Warn("PUBLIC_URL is not set: OAuth sign-in is off, only static agent keys work")
 	}
 
-	a := app.New(st, app.Options{
-		PublicURL:    cfg.PublicURL,
-		Targets:      targets,
-		Wake:         cfg.Wake,
-		ShadowWindow: cfg.ShadowWindow,
-		Logger:       log,
+	if len(cfg.SecretsKey) == 0 {
+		log.Warn("SECRETS_KEY is not set: wake triggers cannot be saved in the dashboard")
+	}
+	if cfg.ClientIPHeader == "" {
+		log.Warn("CLIENT_IP_HEADER is not set: behind a proxy, sign-in rate limits see the proxy's address")
+	}
+
+	a, err := app.New(st, app.Options{
+		PublicURL:        cfg.PublicURL,
+		Targets:          targets,
+		Wake:             cfg.Wake,
+		ShadowWindow:     cfg.ShadowWindow,
+		SecretsKey:       cfg.SecretsKey,
+		SignupClosed:     !cfg.AllowSignup,
+		ClientIPHeader:   cfg.ClientIPHeader,
+		InsecureWakeURLs: cfg.InsecureWakeURLs,
+		Logger:           log,
 	})
+	if err != nil {
+		return err
+	}
 
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,

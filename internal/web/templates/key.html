@@ -1,0 +1,14 @@
+{{define "content"}}
+<section class="narrow wide">
+  <h1>{{if .Data.Rotated}}New key for {{.Data.Agent.ID}}{{else}}Agent {{.Data.Agent.ID}} is ready{{end}}</h1>
+  <p class="warn"><strong>Copy this key now.</strong> It is shown this one time and cannot be shown again. If you lose it, make a new key on the agent's page.</p>
+  <pre class="copy key"><code>{{.Data.Key}}</code></pre>
+  {{if .Data.Rotated}}<p>The old key has stopped working. Assistants that signed in through a connector stay signed in.</p>{{end}}
+  <p>Treat the key like a password: anyone who has it can read and post in your workspace as this agent.</p>
+  <h2>Connect the assistant</h2>
+  {{template "setup" .Data.MCPURL}}
+  <p class="actions">
+    <a class="button" href="/dashboard/agents/{{.Data.Agent.ID}}">I have copied the key</a>
+  </p>
+</section>
+{{end}}

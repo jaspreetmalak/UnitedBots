@@ -64,6 +64,12 @@ func (t Target) ref() store.AgentRef {
 	return store.AgentRef{Workspace: t.Workspace, ID: t.AgentID}
 }
 
+// Source supplies wake targets that can change while the server runs, such
+// as the triggers people save in the dashboard.
+type Source interface {
+	Targets(ctx context.Context) ([]Target, error)
+}
+
 // Dispatcher watches the feed and wakes agents.
 //
 // Each target is worked on its own, inside its own workspace: what is
@@ -78,6 +84,7 @@ func (t Target) ref() store.AgentRef {
 type Dispatcher struct {
 	store   *store.Store
 	targets []Target
+	source  Source
 	cfg     Config
 	clock   func() time.Time
 	log     *slog.Logger
@@ -113,6 +120,11 @@ func NewDispatcher(st *store.Store, targets []Target, cfg Config, clock func() t
 	}
 }
 
+// SetSource adds a source of targets that is read on every tick, beside the
+// fixed targets given to NewDispatcher. A fixed target wins when both name
+// the same agent. Call it before Run.
+func (d *Dispatcher) SetSource(src Source) { d.source = src }
+
 // Notify asks the dispatcher to look for work soon. It never blocks.
 func (d *Dispatcher) Notify() {
 	select {
@@ -123,7 +135,7 @@ func (d *Dispatcher) Notify() {
 
 // Run processes wakes until ctx is done.
 func (d *Dispatcher) Run(ctx context.Context) {
-	if len(d.targets) == 0 {
+	if len(d.targets) == 0 && d.source == nil {
 		d.log.Info("wake dispatcher idle: no wake targets configured")
 		<-ctx.Done()
 		return
@@ -144,7 +156,7 @@ func (d *Dispatcher) Run(ctx context.Context) {
 // Tick looks at every target once and sends whatever is due.
 func (d *Dispatcher) Tick(ctx context.Context) {
 	var wg sync.WaitGroup
-	for _, t := range d.targets {
+	for _, t := range d.currentTargets(ctx) {
 		wg.Go(func() {
 			if err := d.process(ctx, t); err != nil && ctx.Err() == nil {
 				d.log.Error("wake dispatch failed", "agent", t.ref().String(), "err", err)
@@ -152,6 +164,33 @@ func (d *Dispatcher) Tick(ctx context.Context) {
 		})
 	}
 	wg.Wait()
+}
+
+// currentTargets returns the fixed targets plus whatever the source holds
+// right now. If the source fails, the fixed targets are still worked.
+func (d *Dispatcher) currentTargets(ctx context.Context) []Target {
+	if d.source == nil {
+		return d.targets
+	}
+	stored, err := d.source.Targets(ctx)
+	if err != nil {
+		if ctx.Err() == nil {
+			d.log.Error("load saved wake targets", "err", err)
+		}
+		return d.targets
+	}
+	fixed := make(map[store.AgentRef]bool, len(d.targets))
+	for _, t := range d.targets {
+		fixed[t.ref()] = true
+	}
+	targets := slices.Clone(d.targets)
+	for _, t := range stored {
+		if t.Workspace == "" || fixed[t.ref()] {
+			continue
+		}
+		targets = append(targets, t)
+	}
+	return targets
 }
 
 // leaseFor is how long a claim is held: long enough for one send plus the

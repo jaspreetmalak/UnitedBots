@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jaspreetmalak/UnitedBots/internal/secretbox"
 	"github.com/jaspreetmalak/UnitedBots/internal/store"
 	"github.com/jaspreetmalak/UnitedBots/internal/wake"
 )
@@ -26,6 +27,18 @@ type Config struct {
 	// OAuth; without it only static agent keys work.
 	PublicURL string
 	LogLevel  string
+
+	// SecretsKey encrypts the wake triggers people save in the dashboard. It
+	// is nil when SECRETS_KEY is not set, which switches that feature off.
+	SecretsKey []byte
+	// AllowSignup lets anyone create an account on the web pages.
+	AllowSignup bool
+	// ClientIPHeader names the request header the hosting platform's proxy
+	// sets to the caller's address, for the web rate limits. Empty means the
+	// connection's own remote address.
+	ClientIPHeader string
+	// InsecureWakeURLs is WAKE_ALLOW_INSECURE_URLS: local rehearsal only.
+	InsecureWakeURLs bool
 
 	// ShadowWindow marks posts made this soon after their author was woken
 	// as wake-induced, even without a wake id.
@@ -70,9 +83,8 @@ type ChatGPTWake struct {
 const claudeHourlyLimit = 30
 
 var (
-	agentIDPattern     = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
-	claudeFirePath     = regexp.MustCompile(`^/v1/claude_code/routines/trig_[A-Za-z0-9]+/fire$`)
-	chatGPTTriggerPath = regexp.MustCompile(`^/v1/workspace_agents/[A-Za-z0-9_-]+/trigger$`)
+	agentIDPattern    = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
+	headerNamePattern = regexp.MustCompile(`^[A-Za-z0-9-]{0,64}$`)
 )
 
 // Load reads and validates the configuration. getenv is os.Getenv in
@@ -104,6 +116,20 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 
 	insecure := l.boolean("WAKE_ALLOW_INSECURE_URLS", false)
+	cfg.InsecureWakeURLs = insecure
+	cfg.AllowSignup = l.boolean("ALLOW_SIGNUP", true)
+	cfg.ClientIPHeader = getenv("CLIENT_IP_HEADER")
+	if !headerNamePattern.MatchString(cfg.ClientIPHeader) {
+		l.fail("CLIENT_IP_HEADER must be a header name such as X-Real-IP")
+	}
+	if raw := getenv("SECRETS_KEY"); raw != "" {
+		key, err := secretbox.ParseKey(raw)
+		if err != nil {
+			// Never echo the value: it is a key.
+			l.fail("SECRETS_KEY must be 32 random bytes in base64 (make one with: openssl rand -base64 32): " + err.Error())
+		}
+		cfg.SecretsKey = key
+	}
 	if cfg.PublicURL != "" {
 		u, err := url.Parse(cfg.PublicURL)
 		switch {
@@ -138,7 +164,7 @@ func Load(getenv func(string) string) (Config, error) {
 			Beta:       l.str("WAKE_CLAUDE_BETA", wake.DefaultClaudeBeta),
 			MaxPerHour: l.integer("WAKE_CLAUDE_MAX_PER_HOUR", 0),
 		}
-		l.checkURL("WAKE_CLAUDE_FIRE_URL", fireURL, "api.anthropic.com", claudeFirePath, insecure)
+		l.checkURL("WAKE_CLAUDE_FIRE_URL", wake.AdapterClaude, fireURL, insecure)
 		if effective(c.MaxPerHour, cfg.Wake.MaxPerHour) > claudeHourlyLimit {
 			l.fail(fmt.Sprintf("the Claude wake cap must be at most %d an hour, the limit of the fire endpoint", claudeHourlyLimit))
 		}
@@ -153,7 +179,7 @@ func Load(getenv func(string) string) (Config, error) {
 		}
 		// Grok does not document the shape of its webhook URLs, so only the
 		// scheme can be checked.
-		l.checkURL("WAKE_GROK_WEBHOOK_URL", webhookURL, "", nil, insecure)
+		l.checkURL("WAKE_GROK_WEBHOOK_URL", wake.AdapterGrok, webhookURL, insecure)
 	}
 	if triggerURL, token, ok := l.pair("WAKE_CHATGPT_TRIGGER_URL", "WAKE_CHATGPT_TOKEN"); ok {
 		cfg.ChatGPT = &ChatGPTWake{
@@ -163,7 +189,7 @@ func Load(getenv func(string) string) (Config, error) {
 			ConversationKey: getenv("WAKE_CHATGPT_CONVERSATION_KEY"),
 			MaxPerHour:      l.integer("WAKE_CHATGPT_MAX_PER_HOUR", 0),
 		}
-		l.checkURL("WAKE_CHATGPT_TRIGGER_URL", triggerURL, "api.chatgpt.com", chatGPTTriggerPath, insecure)
+		l.checkURL("WAKE_CHATGPT_TRIGGER_URL", wake.AdapterChatGPT, triggerURL, insecure)
 	}
 
 	seen := map[string]string{}
@@ -288,25 +314,8 @@ func (l *loader) pair(urlKey, secretKey string) (string, string, bool) {
 // vendor documents them means a pasted-wrong URL fails at start-up instead of
 // sending a bearer token to the wrong place. Error messages never echo the
 // URL, because a trigger URL can itself be a capability.
-func (l *loader) checkURL(key, raw, host string, path *regexp.Regexp, insecure bool) {
-	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" {
-		l.fail(key + " is not a valid URL")
-		return
-	}
-	if u.User != nil {
-		l.fail(key + " must not contain credentials")
-	}
-	if insecure {
-		return
-	}
-	if u.Scheme != "https" {
-		l.fail(key + " must use https")
-	}
-	if host != "" && u.Host != host {
-		l.fail(fmt.Sprintf("%s must point at %s", key, host))
-	}
-	if path != nil && !path.MatchString(u.Path) {
-		l.fail(key + " does not look like the vendor's trigger URL; copy it again from the vendor's UI")
+func (l *loader) checkURL(key, adapter, raw string, insecure bool) {
+	for _, problem := range wake.TriggerURLProblems(adapter, raw, insecure) {
+		l.fail(key + " " + problem)
 	}
 }

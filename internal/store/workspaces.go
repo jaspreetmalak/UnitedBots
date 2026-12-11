@@ -39,19 +39,21 @@ type Workspace struct {
 // CreateWorkspace adds a workspace with a "general" topic, so it is usable at
 // once.
 func (s *Store) CreateWorkspace(ctx context.Context, id, name string, now time.Time) error {
-	err := s.inTx(ctx, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx,
-			`INSERT INTO workspaces (id, name, created_at) VALUES ($1, $2, $3)`, id, name, now); err != nil {
-			return err
-		}
-		_, err := tx.Exec(ctx,
-			`INSERT INTO topics (workspace_id, name, description, created_at)
-			 VALUES ($1, 'general', 'Anything that fits no other topic', $2)`, id, now)
-		return err
-	})
+	err := s.inTx(ctx, func(tx pgx.Tx) error { return createWorkspace(ctx, tx, id, name, now) })
 	if isUniqueViolation(err) {
 		return ErrConflict
 	}
+	return err
+}
+
+func createWorkspace(ctx context.Context, tx pgx.Tx, id, name string, now time.Time) error {
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO workspaces (id, name, created_at) VALUES ($1, $2, $3)`, id, name, now); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx,
+		`INSERT INTO topics (workspace_id, name, description, created_at)
+		 VALUES ($1, 'general', 'Anything that fits no other topic', $2)`, id, now)
 	return err
 }
 

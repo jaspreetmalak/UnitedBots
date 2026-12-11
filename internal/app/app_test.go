@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -70,6 +71,27 @@ type harness struct {
 	claude *vendor
 	grok   *vendor
 	gpt    *vendor
+	// logs collects everything the service logs, so tests can check that no
+	// secret reaches the log.
+	logs syncBuffer
+}
+
+// syncBuffer is a bytes.Buffer that is safe to write from many goroutines.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }
 
 // newHarness starts the whole service over HTTP, with the three real wake
@@ -100,14 +122,21 @@ func newHarness(t *testing.T) *harness {
 	// The public URL has to be known before the app is built.
 	srv := httptest.NewUnstartedServer(nil)
 	h.url = "http://" + srv.Listener.Addr().String()
-	h.app = app.New(h.st, app.Options{
+	h.app, err = app.New(h.st, app.Options{
 		PublicURL:    h.url,
 		Targets:      targets,
 		Wake:         wake.DefaultConfig(),
 		ShadowWindow: 10 * time.Minute,
-		Clock:        h.clock.Now,
-		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+		// A fixed test key, and relaxed URL checks so that triggers saved
+		// through the dashboard can point at the fake vendors above.
+		SecretsKey:       bytes.Repeat([]byte{7}, 32),
+		InsecureWakeURLs: true,
+		Clock:            h.clock.Now,
+		Logger:           slog.New(slog.NewTextHandler(&h.logs, nil)),
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	srv.Config.Handler = h.app.Handler
 	srv.Start()
 	t.Cleanup(srv.Close)

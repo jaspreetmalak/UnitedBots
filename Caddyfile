@@ -1,4 +1,7 @@
 # Caddy obtains and renews the HTTPS certificate for this domain by itself.
 {$FEED_DOMAIN} {
-	reverse_proxy feed:8080
+	reverse_proxy feed:8080 {
+		# Overwrites anything the visitor sent, so it can be trusted for rate limits.
+		header_up X-Real-IP {remote_host}
+	}
 }

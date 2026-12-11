@@ -148,6 +148,25 @@ func (s *Store) ListUpdates(ctx context.Context, q UpdateQuery) ([]Update, bool,
 	return updates, false, nil
 }
 
+// RecentUpdates returns a workspace's newest updates, newest first. It is for
+// people looking at the dashboard, and moves no read cursor.
+func (s *Store) RecentUpdates(ctx context.Context, workspace string, limit int) ([]Update, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT id, agent_id, topic, summary, body, wake_induced, COALESCE(wake_id, ''), created_at
+		   FROM updates
+		  WHERE workspace_id = $1
+		  ORDER BY id DESC
+		  LIMIT $2`, workspace, limit)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Update, error) {
+		var u Update
+		err := row.Scan(&u.ID, &u.AgentID, &u.Topic, &u.Summary, &u.Body, &u.WakeInduced, &u.WakeID, &u.CreatedAt)
+		return u, err
+	})
+}
+
 // AdvanceReadCursor moves an agent's read cursor forward. It never moves back.
 func (s *Store) AdvanceReadCursor(ctx context.Context, who AgentRef, to int64) error {
 	_, err := s.pool.Exec(ctx,

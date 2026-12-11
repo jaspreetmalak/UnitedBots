@@ -1,6 +1,8 @@
 package config
 
 import (
+	"bytes"
+	"encoding/base64"
 	"strings"
 	"testing"
 	"time"
@@ -146,5 +148,43 @@ func TestWakeWorkspace(t *testing.T) {
 	}
 	if _, err := Load(env("WAKE_WORKSPACE", "Not A Workspace")); err == nil || !strings.Contains(err.Error(), "WAKE_WORKSPACE") {
 		t.Fatalf("a malformed WAKE_WORKSPACE = %v, want an error that names it", err)
+	}
+}
+
+func TestWebSettings(t *testing.T) {
+	cfg, err := Load(env())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.SecretsKey != nil || !cfg.AllowSignup || cfg.ClientIPHeader != "" {
+		t.Errorf("defaults: key set=%v signup=%v header=%q; want no key, sign-up open, no header",
+			cfg.SecretsKey != nil, cfg.AllowSignup, cfg.ClientIPHeader)
+	}
+
+	key := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{5}, 32))
+	cfg, err = Load(env("SECRETS_KEY", key, "ALLOW_SIGNUP", "false", "CLIENT_IP_HEADER", "X-Real-IP"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(cfg.SecretsKey, bytes.Repeat([]byte{5}, 32)) || cfg.AllowSignup || cfg.ClientIPHeader != "X-Real-IP" {
+		t.Errorf("settings were not read: key len=%d signup=%v header=%q", len(cfg.SecretsKey), cfg.AllowSignup, cfg.ClientIPHeader)
+	}
+}
+
+func TestBadSecretsKeyIsRefusedWithoutEchoingIt(t *testing.T) {
+	for _, bad := range []string{
+		"not-base64-at-all!!",
+		base64.StdEncoding.EncodeToString([]byte("only-sixteen-byt")),
+	} {
+		_, err := Load(env("SECRETS_KEY", bad))
+		if err == nil || !strings.Contains(err.Error(), "SECRETS_KEY") {
+			t.Fatalf("SECRETS_KEY=%q: err = %v, want a refusal that names the variable", bad, err)
+		}
+		if strings.Contains(err.Error(), bad) {
+			t.Errorf("the error repeats the key: %v", err)
+		}
+	}
+	if _, err := Load(env("CLIENT_IP_HEADER", "X Real IP\r\nInjected: 1")); err == nil {
+		t.Error("a CLIENT_IP_HEADER that is not a header name was accepted")
 	}
 }

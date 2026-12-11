@@ -15,8 +15,10 @@ import (
 	"github.com/jaspreetmalak/UnitedBots/internal/authn"
 	"github.com/jaspreetmalak/UnitedBots/internal/feed"
 	"github.com/jaspreetmalak/UnitedBots/internal/mcpserver"
+	"github.com/jaspreetmalak/UnitedBots/internal/secretbox"
 	"github.com/jaspreetmalak/UnitedBots/internal/store"
 	"github.com/jaspreetmalak/UnitedBots/internal/wake"
+	"github.com/jaspreetmalak/UnitedBots/internal/web"
 )
 
 // MCPPath is where the MCP endpoint is served.
@@ -29,6 +31,17 @@ type Options struct {
 	Targets      []wake.Target
 	Wake         wake.Config
 	ShadowWindow time.Duration
+	// SecretsKey is the 32-byte key that encrypts wake triggers saved in the
+	// dashboard. Empty switches saved triggers off; everything else works.
+	SecretsKey []byte
+	// SignupClosed stops new accounts from being created on the web pages.
+	SignupClosed bool
+	// ClientIPHeader is the header a trusted proxy sets to the caller's
+	// address, used for rate limits. Empty means the remote address.
+	ClientIPHeader string
+	// InsecureWakeURLs relaxes the checks on saved trigger URLs and lets
+	// them reach private addresses. Local rehearsal and tests only.
+	InsecureWakeURLs bool
 	// Clock defaults to time.Now.
 	Clock  func() time.Time
 	Logger *slog.Logger
@@ -45,8 +58,9 @@ type App struct {
 	log   *slog.Logger
 }
 
-// New assembles the service on top of an open, migrated store.
-func New(st *store.Store, opts Options) *App {
+// New assembles the service on top of an open, migrated store. It fails only
+// when SecretsKey is set but is not a usable key.
+func New(st *store.Store, opts Options) (*App, error) {
 	log := opts.Logger
 	if log == nil {
 		log = slog.Default()
@@ -57,6 +71,23 @@ func New(st *store.Store, opts Options) *App {
 	}
 
 	dispatcher := wake.NewDispatcher(st, opts.Targets, opts.Wake, clock, log)
+
+	// Triggers saved in the dashboard are customer secrets. Without a key
+	// there is no safe way to keep them, so the feature stays off.
+	var box *secretbox.Box
+	if len(opts.SecretsKey) > 0 {
+		var err error
+		if box, err = secretbox.New(opts.SecretsKey); err != nil {
+			return nil, err
+		}
+		// Customers choose these URLs, so the client that calls them may
+		// only reach public addresses.
+		client := wake.NewGuardedHTTPClient(opts.Wake.SendTimeout)
+		if opts.InsecureWakeURLs {
+			client = wake.NewHTTPClient(opts.Wake.SendTimeout)
+		}
+		dispatcher.SetSource(wake.NewStoredSource(st, box, client, opts.InsecureWakeURLs, clock, log))
+	}
 	svc := feed.NewService(st, feed.Options{Clock: clock, Notifier: dispatcher, ShadowWindow: opts.ShadowWindow})
 	verifier := authn.NewVerifier(st, clock)
 	mcpServer := mcpserver.New(svc, log)
@@ -92,9 +123,18 @@ func New(st *store.Store, opts Options) *App {
 		}
 		w.Write([]byte("ok\n")) //nolint:errcheck
 	})
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
-		w.Write([]byte("UnitedBots: MCP endpoint at " + MCPPath + "\n")) //nolint:errcheck
-	})
+
+	web.New(st, web.Options{
+		PublicURL:        opts.PublicURL,
+		MCPPath:          MCPPath,
+		Box:              box,
+		InsecureWakeURLs: opts.InsecureWakeURLs,
+		SignupClosed:     opts.SignupClosed,
+		ClientIPHeader:   opts.ClientIPHeader,
+		Notify:           dispatcher.Notify,
+		Clock:            clock,
+		Logger:           log,
+	}).Register(mux)
 
 	return &App{
 		Handler:    securityHeaders(mux),
@@ -103,7 +143,7 @@ func New(st *store.Store, opts Options) *App {
 		oauth:      oauth,
 		clock:      clock,
 		log:        log,
-	}
+	}, nil
 }
 
 // Run starts the background work (the wake dispatcher and periodic pruning)
@@ -128,6 +168,9 @@ func (a *App) housekeeping(ctx context.Context) {
 		}
 		if err := a.store.PruneWakeLog(ctx, a.clock().Add(-wakeLogRetention)); err != nil && ctx.Err() == nil {
 			a.log.Error("prune wake log", "err", err)
+		}
+		if err := a.store.PruneSessions(ctx, a.clock()); err != nil && ctx.Err() == nil {
+			a.log.Error("prune web sessions", "err", err)
 		}
 		select {
 		case <-ctx.Done():

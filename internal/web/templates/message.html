@@ -1,0 +1,7 @@
+{{define "content"}}
+<section class="narrow">
+  <h1>{{.Data.Heading}}</h1>
+  <p>{{.Data.Detail}}</p>
+  <p>{{if .Session}}<a href="/dashboard">Back to the dashboard</a>{{else}}<a href="/">Back to the start page</a>{{end}}</p>
+</section>
+{{end}}

@@ -28,6 +28,10 @@ services:
     environment:
       DATABASE_URL: postgres://unitedbots:${POSTGRES_PASSWORD}@db:5432/unitedbots
       PUBLIC_URL: https://${FEED_DOMAIN:?set FEED_DOMAIN in .env}
+      SECRETS_KEY: ${SECRETS_KEY:-}
+      ALLOW_SIGNUP: ${ALLOW_SIGNUP:-true}
+      # Caddy puts the visitor's address in this header (see Caddyfile).
+      CLIENT_IP_HEADER: X-Real-IP
       WAKE_BATCH_WINDOW: ${WAKE_BATCH_WINDOW:-60s}
       WAKE_MAX_PER_HOUR: ${WAKE_MAX_PER_HOUR:-6}
       WAKE_CLAUDE_FIRE_URL: ${WAKE_CLAUDE_FIRE_URL:-}
