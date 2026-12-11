@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -69,6 +70,45 @@ func (s *Store) ListWorkspaces(ctx context.Context) ([]Workspace, error) {
 		err := row.Scan(&w.ID, &w.Name, &w.LastUpdateID, &w.CreatedAt, &w.DisabledAt)
 		return w, err
 	})
+}
+
+// What a workspace's owner lets agents post. See migration 0003.
+const (
+	// PostScopeEverything lets agents save personal things the owner tells
+	// them as well as work. It is the default.
+	PostScopeEverything = "everything"
+	// PostScopeWork keeps the feed to work and projects.
+	PostScopeWork = "work"
+)
+
+// ValidPostScope reports whether scope is one a workspace can be set to.
+func ValidPostScope(scope string) bool {
+	return scope == PostScopeEverything || scope == PostScopeWork
+}
+
+// WorkspacePostScope returns what one workspace's owner lets agents post.
+func (s *Store) WorkspacePostScope(ctx context.Context, id string) (string, error) {
+	var scope string
+	err := s.pool.QueryRow(ctx, `SELECT post_scope FROM workspaces WHERE id = $1`, id).Scan(&scope)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return scope, err
+}
+
+// SetWorkspacePostScope changes what one workspace's owner lets agents post.
+func (s *Store) SetWorkspacePostScope(ctx context.Context, id, scope string) error {
+	if !ValidPostScope(scope) {
+		return fmt.Errorf("unknown post scope %q", scope)
+	}
+	tag, err := s.pool.Exec(ctx, `UPDATE workspaces SET post_scope = $2 WHERE id = $1`, id, scope)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // SetWorkspaceDisabled disables or re-enables a workspace. While a workspace

@@ -285,7 +285,7 @@ func TestToolsOverMCP(t *testing.T) {
 	for _, tool := range tools.Tools {
 		names = append(names, tool.Name)
 	}
-	if got := strings.Join(names, ","); got != "follow_topics,list_topics,post_update,read_updates" {
+	if got := strings.Join(names, ","); got != "follow_topics,list_topics,post_update,read_updates,recall_notes" {
 		t.Fatalf("tools = %s", got)
 	}
 

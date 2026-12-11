@@ -226,6 +226,32 @@ func (s *Service) Read(ctx context.Context, who store.AgentRef, in ReadInput) (R
 	return res, nil
 }
 
+// Recall limits. Recall is what a chat calls at the start of a conversation,
+// so it is kept small enough to fit comfortably in a tool result.
+const (
+	DefaultRecallLimit = 20
+	MaxRecallLimit     = 50
+)
+
+// Recent returns the newest notes in the caller's workspace, newest first,
+// from every agent including the caller. It reads no cursor and moves none:
+// two chats of the same agent each see the same notes.
+func (s *Service) Recent(ctx context.Context, who store.AgentRef, limit int) ([]store.Update, error) {
+	if limit == 0 {
+		limit = DefaultRecallLimit
+	}
+	if limit < 1 || limit > MaxRecallLimit {
+		return nil, inputErrorf("limit must be between 1 and %d", MaxRecallLimit)
+	}
+	return s.store.RecentUpdates(ctx, who.Workspace, limit)
+}
+
+// PostScope returns what the owner of the caller's workspace lets agents
+// post: store.PostScopeEverything or store.PostScopeWork.
+func (s *Service) PostScope(ctx context.Context, who store.AgentRef) (string, error) {
+	return s.store.WorkspacePostScope(ctx, who.Workspace)
+}
+
 // readTopics resolves the topic filter for a read. A nil result means every
 // topic.
 func (s *Service) readTopics(ctx context.Context, who store.AgentRef, requested []string) ([]string, error) {

@@ -175,6 +175,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 
 	mux.Handle("GET /dashboard", s.authed(s.dashboard))
 	mux.Handle("POST /dashboard/topics", s.authed(s.addTopic))
+	mux.Handle("POST /dashboard/sharing", s.authed(s.saveSharing))
 	mux.Handle("POST /dashboard/agents", s.authed(s.addAgent))
 	mux.Handle("GET /dashboard/agents/{id}", s.authed(s.agentPage))
 	mux.Handle("POST /dashboard/agents/{id}/rotate-key", s.authed(s.rotateKey))
@@ -412,6 +413,7 @@ var notices = map[string]string{
 	"agent-on":    "The agent is switched back on.",
 	"follows":     "Followed topics saved.",
 	"topic":       "Topic added.",
+	"sharing":     "Saved. Each agent picks this up the next time it uses the feed.",
 	"wake-saved":  "Wake-up trigger saved. It is stored encrypted and will not be shown again.",
 	"wake-remove": "Wake-up trigger removed. This agent will no longer be woken.",
 }

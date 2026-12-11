@@ -36,6 +36,9 @@ type dashboardData struct {
 	Agents []agentRow
 	Topics []store.Topic
 	Feed   []store.Update
+	// PostScope is what the owner lets agents post: store.PostScopeEverything
+	// or store.PostScopeWork.
+	PostScope string
 	// AgentForm and TopicForm repeat what was typed when a form is refused.
 	AgentForm struct{ ID, Name string }
 	TopicForm struct{ Name, Description string }
@@ -84,6 +87,10 @@ func (s *Server) renderDashboard(w http.ResponseWriter, r *http.Request, c *requ
 		s.serverError(w, c, "list updates", err)
 		return
 	}
+	if data.PostScope, err = s.store.WorkspacePostScope(ctx, ws); err != nil {
+		s.serverError(w, c, "read post scope", err)
+		return
+	}
 	if edit != nil {
 		edit(&data)
 	}
@@ -127,6 +134,23 @@ func (s *Server) addTopic(w http.ResponseWriter, r *http.Request, c *request) {
 	default:
 		http.Redirect(w, r, "/dashboard?done=topic", http.StatusSeeOther)
 	}
+}
+
+// --- What agents may post ---
+
+// saveSharing sets what agents are told they may post. The workspace is the
+// session's, as everywhere: the form cannot name another one.
+func (s *Server) saveSharing(w http.ResponseWriter, r *http.Request, c *request) {
+	scope := r.PostForm.Get("scope")
+	if !store.ValidPostScope(scope) {
+		s.renderDashboard(w, r, c, http.StatusUnprocessableEntity, []string{"Pick one of the two choices for what agents may post."}, nil)
+		return
+	}
+	if err := s.store.SetWorkspacePostScope(r.Context(), c.sess.Workspace, scope); err != nil {
+		s.serverError(w, c, "save post scope", err)
+		return
+	}
+	http.Redirect(w, r, "/dashboard?done=sharing", http.StatusSeeOther)
 }
 
 // --- Agents ---

@@ -90,7 +90,7 @@ func New(st *store.Store, opts Options) (*App, error) {
 	}
 	svc := feed.NewService(st, feed.Options{Clock: clock, Notifier: dispatcher, ShadowWindow: opts.ShadowWindow})
 	verifier := authn.NewVerifier(st, clock)
-	mcpServer := mcpserver.New(svc, log)
+	mcpServers := mcpserver.New(svc, log)
 
 	mux := http.NewServeMux()
 
@@ -108,7 +108,9 @@ func New(st *store.Store, opts Options) (*App, error) {
 	// only, so there is nothing to stream and no session to pin to one
 	// replica. Any instance can serve any request.
 	streamable := mcp.NewStreamableHTTPHandler(
-		func(*http.Request) *mcp.Server { return mcpServer },
+		// Stateless, so this runs for every request: a change of the
+		// workspace's setting shows from the next request on.
+		mcpServers.ForRequest,
 		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, MaxRequestBodyBytes: 1 << 20},
 	)
 	mux.Handle(MCPPath, auth.RequireBearerToken(verifier.Verify, bearerOpts)(streamable))

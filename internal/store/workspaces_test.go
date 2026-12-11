@@ -236,3 +236,45 @@ func TestSchemaRejectsRowsThatLinkTwoWorkspaces(t *testing.T) {
 		}
 	}
 }
+
+func TestPostScopeIsPerWorkspace(t *testing.T) {
+	st := testdb.New(t)
+	ctx := context.Background()
+	testdb.AddWorkspace(t, st, "acme")
+
+	// Every workspace, the one made before the setting existed included,
+	// starts with personal notes allowed.
+	for _, ws := range []string{store.DefaultWorkspace, "acme"} {
+		got, err := st.WorkspacePostScope(ctx, ws)
+		if err != nil || got != store.PostScopeEverything {
+			t.Fatalf("%s starts with scope %q, %v; want everything", ws, got, err)
+		}
+	}
+
+	if err := st.SetWorkspacePostScope(ctx, "acme", store.PostScopeWork); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := st.WorkspacePostScope(ctx, "acme"); got != store.PostScopeWork {
+		t.Fatalf("acme's scope after the change = %q, want work", got)
+	}
+	// One workspace's choice is not another's.
+	if got, _ := st.WorkspacePostScope(ctx, store.DefaultWorkspace); got != store.PostScopeEverything {
+		t.Fatalf("the default workspace's scope changed with acme's: %q", got)
+	}
+
+	for _, bad := range []string{"", "Everything", "all", "work "} {
+		if err := st.SetWorkspacePostScope(ctx, "acme", bad); err == nil {
+			t.Errorf("scope %q was accepted", bad)
+		}
+	}
+	if got, _ := st.WorkspacePostScope(ctx, "acme"); got != store.PostScopeWork {
+		t.Fatalf("a refused scope changed the setting to %q", got)
+	}
+
+	if _, err := st.WorkspacePostScope(ctx, "nope"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("reading an unknown workspace's scope = %v, want ErrNotFound", err)
+	}
+	if err := st.SetWorkspacePostScope(ctx, "nope", store.PostScopeWork); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("setting an unknown workspace's scope = %v, want ErrNotFound", err)
+	}
+}

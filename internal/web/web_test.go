@@ -431,7 +431,7 @@ func TestPostsNeedTheBrowsersOwnCSRFToken(t *testing.T) {
 	// Every other form is covered the same way: none works without a token.
 	victim.addAgent("claude")
 	for _, path := range []string{
-		"/signout", "/dashboard/topics",
+		"/signout", "/dashboard/topics", "/dashboard/sharing",
 		"/dashboard/agents/claude/rotate-key", "/dashboard/agents/claude/disable", "/dashboard/agents/claude/enable",
 		"/dashboard/agents/claude/follows", "/dashboard/agents/claude/wake", "/dashboard/agents/claude/wake/remove",
 	} {
@@ -893,4 +893,87 @@ func TestStaticFiles(t *testing.T) {
 	wantStatus(t, b.get("/static/"), http.StatusNotFound, "a directory listing")
 	wantStatus(t, b.get("/templates/layout.html"), http.StatusNotFound, "a template file")
 	wantStatus(t, b.get("/static/layout.html"), http.StatusNotFound, "a template through /static/")
+}
+
+// --- What agents may post ---
+
+var checkedScope = regexp.MustCompile(`name="scope" value="([a-z]+)"[^>]* checked`)
+
+func TestSharingSettingOnTheDashboard(t *testing.T) {
+	x := newSite(t, nil)
+	ctx := context.Background()
+	ann, bob := x.member("ann@example.com"), x.member("bob@example.com")
+	annWS, bobWS := x.workspaceOf("ann@example.com"), x.workspaceOf("bob@example.com")
+
+	scopeOf := func(ws string) string {
+		t.Helper()
+		got, err := x.st.WorkspacePostScope(ctx, ws)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	shown := func(b *browser) string {
+		t.Helper()
+		page := b.get("/dashboard")
+		wantStatus(t, page, http.StatusOK, "dashboard")
+		m := checkedScope.FindAllStringSubmatch(page.body, -1)
+		if len(m) != 1 {
+			t.Fatalf("the dashboard checks %d choices for what agents may post, want exactly one\n%s", len(m), page.body)
+		}
+		return m[0][1]
+	}
+
+	// A new account starts with everything shared, and the page shows both
+	// choices.
+	page := ann.get("/dashboard").body
+	for _, want := range []string{"What agents may post", `action="/dashboard/sharing"`, "Everything I share", "Work only", `value="everything"`, `value="work"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the dashboard does not show %q", want)
+		}
+	}
+	if shown(ann) != store.PostScopeEverything || scopeOf(annWS) != store.PostScopeEverything {
+		t.Fatalf("a new workspace starts with %q shown and %q stored, want everything", shown(ann), scopeOf(annWS))
+	}
+
+	r := ann.post("/dashboard/sharing", url.Values{"scope": {"work"}})
+	if r.status != http.StatusSeeOther || r.location != "/dashboard?done=sharing" {
+		t.Fatalf("saving the setting = %d to %q", r.status, r.location)
+	}
+	if !strings.Contains(ann.get("/dashboard?done=sharing").body, "Saved.") {
+		t.Error("no confirmation after saving the setting")
+	}
+	if shown(ann) != store.PostScopeWork || scopeOf(annWS) != store.PostScopeWork {
+		t.Fatalf("after saving: %q shown, %q stored, want work", shown(ann), scopeOf(annWS))
+	}
+	// Bob's workspace did not change with ann's.
+	if shown(bob) != store.PostScopeEverything || scopeOf(bobWS) != store.PostScopeEverything {
+		t.Fatalf("bob's setting changed with ann's: %q shown, %q stored", shown(bob), scopeOf(bobWS))
+	}
+
+	// Anything but the two choices is refused and changes nothing.
+	for _, bad := range []string{"", "all", "Everything", "work; drop"} {
+		wantStatus(t, ann.post("/dashboard/sharing", url.Values{"scope": {bad}}), http.StatusUnprocessableEntity, "scope "+bad)
+	}
+	if scopeOf(annWS) != store.PostScopeWork {
+		t.Fatalf("a refused choice changed the setting to %q", scopeOf(annWS))
+	}
+
+	// The workspace comes from the session. Naming another one in the form
+	// or the address changes only the sender's own.
+	r = bob.post("/dashboard/sharing?workspace="+annWS, url.Values{"scope": {"work"}, "workspace": {annWS}})
+	wantStatus(t, r, http.StatusSeeOther, "bob saves with ann's workspace named")
+	wantStatus(t, ann.post("/dashboard/sharing?workspace="+bobWS, url.Values{"scope": {"everything"}, "workspace": {bobWS}}), http.StatusSeeOther, "ann saves with bob's workspace named")
+	if scopeOf(annWS) != store.PostScopeEverything || scopeOf(bobWS) != store.PostScopeWork {
+		t.Fatalf("after each saved with the other's workspace named: ann %q, bob %q; want everything and work", scopeOf(annWS), scopeOf(bobWS))
+	}
+	if got, _ := x.st.WorkspacePostScope(ctx, store.DefaultWorkspace); got != store.PostScopeEverything {
+		t.Fatalf("the default workspace's setting changed: %q", got)
+	}
+
+	// Signed out, the form does nothing.
+	out := x.browser()
+	if r := out.post("/dashboard/sharing", url.Values{"scope": {"work"}}); r.status == http.StatusSeeOther && r.location == "/dashboard?done=sharing" {
+		t.Fatal("a signed-out browser saved the setting")
+	}
 }
