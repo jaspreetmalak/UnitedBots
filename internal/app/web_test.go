@@ -77,9 +77,9 @@ func TestSignUpToFirstWake(t *testing.T) {
 		t.Fatalf("the landing page has no sign-up link\n%s", page)
 	}
 	dash := v.submit("/signup", "/signup", url.Values{
-		"email": {"new.person@example.com"}, "password": {"a long enough password"}, "workspace": {"Their space"}})
-	if !strings.Contains(dash, "Their space") || !strings.Contains(dash, h.url+"/mcp") {
-		t.Fatalf("after sign-up the dashboard should show the workspace and the MCP address\n%s", dash)
+		"email": {"new.person@example.com"}, "password": {"a long enough password"}})
+	if !strings.Contains(dash, "Signed in as new.person@example.com") || !strings.Contains(dash, h.url+"/mcp") {
+		t.Fatalf("after sign-up the dashboard should show the account and the MCP address\n%s", dash)
 	}
 
 	// The same ids the operator's default workspace already uses.

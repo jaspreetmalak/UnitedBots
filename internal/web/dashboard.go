@@ -87,7 +87,7 @@ func (s *Server) renderDashboard(w http.ResponseWriter, r *http.Request, c *requ
 	if edit != nil {
 		edit(&data)
 	}
-	s.render(w, c, status, "dashboard", view{Title: c.sess.WorkspaceName, Notice: notice(r), Errors: problems, Data: data})
+	s.render(w, c, status, "dashboard", view{Title: "Dashboard", Notice: notice(r), Errors: problems, Data: data})
 }
 
 // --- Topics ---

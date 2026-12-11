@@ -185,6 +185,7 @@ func cloneValues(v url.Values) url.Values {
 
 func (b *browser) signUp(email string) reply {
 	b.t.Helper()
+	// The old sign-up form had a workspace name field. A value posted for it is ignored.
 	return b.post("/signup", url.Values{"email": {email}, "password": {testPassword}, "workspace": {"Space of " + email}})
 }
 
@@ -296,8 +297,17 @@ func TestSignUpSignOutSignIn(t *testing.T) {
 
 	dash := b.get("/dashboard")
 	wantStatus(t, dash, http.StatusOK, "the dashboard after sign-up")
-	if !strings.Contains(dash.body, "Space of Ann@Example.com") || !strings.Contains(dash.body, "ann@example.com") {
-		t.Fatalf("the dashboard does not show the workspace and email\n%s", dash.body)
+	if !strings.Contains(dash.body, "<h1>Dashboard</h1>") || !strings.Contains(dash.body, "Signed in as ann@example.com") {
+		t.Fatalf("the dashboard does not show its heading and the email\n%s", dash.body)
+	}
+	// No page asks for or shows a workspace name.
+	if strings.Contains(dash.body, "Space of") {
+		t.Fatalf("the dashboard shows a workspace name\n%s", dash.body)
+	}
+	form := x.browser().get("/signup")
+	wantStatus(t, form, http.StatusOK, "the sign-up page")
+	if strings.Contains(form.body, `name="workspace"`) || strings.Contains(strings.ToLower(form.body), "workspace name") {
+		t.Fatalf("the sign-up form still asks for a workspace name\n%s", form.body)
 	}
 	if got := dash.header.Get("Cache-Control"); got != "no-store" {
 		t.Errorf("Cache-Control = %q, want no-store", got)

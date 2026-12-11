@@ -13,7 +13,7 @@
   <a class="brand" href="/"><img src="/static/logo.svg" alt="" width="26" height="26">UnitedBots</a>
   <nav>
   {{if .Session}}
-    <a href="/dashboard">{{.Session.WorkspaceName}}</a>
+    <a href="/dashboard">Dashboard</a>
     <form method="post" action="/signout">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <button class="link" type="submit">Sign out</button>

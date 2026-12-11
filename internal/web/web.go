@@ -96,16 +96,19 @@ const (
 	signinPerIPPer5Min  = 20
 	signinPerEmailPer15 = 10
 
-	maxFormBytes       = 64 << 10
-	maxAgentsPerSpace  = 20
-	maxTopicsPerSpace  = 50
-	recentFeedItems    = 30
-	concurrentHashes   = 4
-	minPasswordLength  = 10
-	maxPasswordBytes   = 256
-	maxDisplayNameLen  = 80
-	maxDescriptionLen  = 200
-	maxWorkspaceNameLn = 80
+	maxFormBytes      = 64 << 10
+	maxAgentsPerSpace = 20
+	maxTopicsPerSpace = 50
+	recentFeedItems   = 30
+	concurrentHashes  = 4
+	minPasswordLength = 10
+	maxPasswordBytes  = 256
+	maxDisplayNameLen = 80
+	maxDescriptionLen = 200
+
+	// signupWorkspaceName is what the workspaces table calls a workspace made
+	// by sign-up. Only "unitedbots workspace list" ever prints it.
+	signupWorkspaceName = "My workspace"
 )
 
 // New returns a Server on top of an open, migrated store.

@@ -26,9 +26,8 @@ func (s *Server) landing(w http.ResponseWriter, r *http.Request, c *request) {
 }
 
 type accountForm struct {
-	Email         string
-	WorkspaceName string
-	SignupClosed  bool
+	Email        string
+	SignupClosed bool
 }
 
 // --- Sign-up ---
@@ -53,10 +52,7 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request, c *request) {
 		return
 	}
 
-	form := accountForm{
-		Email:         normalizeEmail(r.PostForm.Get("email")),
-		WorkspaceName: strings.TrimSpace(r.PostForm.Get("workspace")),
-	}
+	form := accountForm{Email: normalizeEmail(r.PostForm.Get("email"))}
 	password := r.PostForm.Get("password")
 
 	var problems []string
@@ -69,15 +65,9 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request, c *request) {
 	if len(password) > maxPasswordBytes {
 		problems = append(problems, "That password is too long.")
 	}
-	if utf8.RuneCountInString(form.WorkspaceName) > maxWorkspaceNameLn {
-		problems = append(problems, "Keep the workspace name under 80 characters.")
-	}
 	if len(problems) > 0 {
 		s.render(w, c, http.StatusUnprocessableEntity, "signup", view{Title: "Create your account", Errors: problems, Data: form})
 		return
-	}
-	if form.WorkspaceName == "" {
-		form.WorkspaceName = "My workspace"
 	}
 
 	hash, err := s.hash(r.Context(), password)
@@ -105,7 +95,9 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request, c *request) {
 
 // createAccount makes the user and a workspace with a fresh random id. The
 // id is random so that it says nothing about the owner and cannot be chosen
-// to collide with or imitate another workspace.
+// to collide with or imitate another workspace. Nobody is asked to name a
+// workspace and the pages never show a name, so every workspace made by
+// sign-up is stored under the same plain one.
 func (s *Server) createAccount(ctx context.Context, form accountForm, passwordHash string) (store.User, error) {
 	for range 3 {
 		raw := make([]byte, 8)
@@ -116,7 +108,7 @@ func (s *Server) createAccount(ctx context.Context, form accountForm, passwordHa
 			Email:         form.Email,
 			PasswordHash:  passwordHash,
 			WorkspaceID:   "ws-" + hex.EncodeToString(raw),
-			WorkspaceName: form.WorkspaceName,
+			WorkspaceName: signupWorkspaceName,
 			Now:           s.clock(),
 		})
 		if errors.Is(err, store.ErrConflict) {
