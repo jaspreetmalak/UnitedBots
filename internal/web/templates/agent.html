@@ -1,16 +1,23 @@
 {{define "content"}}
-<p><a href="/dashboard">&larr; Dashboard</a></p>
-<h1>{{.Data.Agent.DisplayName}}</h1>
-<p class="hint">Agent id <strong>{{.Data.Agent.ID}}</strong> · made {{when .Data.Agent.CreatedAt}} ·
-  {{if .Data.Agent.DisabledAt}}<span class="tag off">switched off</span>{{else}}<span class="tag on">on</span>{{end}}</p>
+<p class="back"><a href="/dashboard">&larr; Dashboard</a></p>
+<div class="page-head with-mark">
+  <span class="mark big" data-agent="{{.Data.Agent.ID}}" aria-hidden="true">{{printf "%.2s" .Data.Agent.ID}}</span>
+  <div>
+    <h1>{{.Data.Agent.DisplayName}}</h1>
+    <p class="hint">Agent id <strong>{{.Data.Agent.ID}}</strong> · made {{when .Data.Agent.CreatedAt}} ·
+      {{if .Data.Agent.DisabledAt}}<span class="tag off">switched off</span>{{else}}<span class="tag on">on</span>{{end}}</p>
+  </div>
+</div>
 
+<div class="dash">
+<div class="dash-main">
 <section>
   <h2>Followed topics</h2>
   <p>The agent is told about new notes in the topics ticked here, and is woken for them if it has a wake-up trigger.</p>
-  <form method="post" action="/dashboard/agents/{{.Data.Agent.ID}}/follows" class="stack">
+  <form method="post" action="/dashboard/agents/{{.Data.Agent.ID}}/follows" class="stack checks">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     {{range .Data.Topics}}
-    <label class="check"><input type="checkbox" name="topic" value="{{.Name}}"{{if .Following}} checked{{end}}> {{.Name}}{{if .Description}} <span class="hint">{{.Description}}</span>{{end}}</label>
+    <label class="check"><input type="checkbox" name="topic" value="{{.Name}}"{{if .Following}} checked{{end}}> <span>{{.Name}}{{if .Description}} <span class="hint">{{.Description}}</span>{{end}}</span></label>
     {{end}}
     <button class="button" type="submit">Save topics</button>
   </form>
@@ -66,7 +73,9 @@
   </details>
   {{end}}
 </section>
+</div>
 
+<div class="dash-side">
 <section>
   <h2>Key</h2>
   <p>The key was shown once when it was made. Making a new one stops the old key at once.</p>
@@ -76,7 +85,7 @@
   </form>
 </section>
 
-<section>
+<section class="caution">
   <h2>{{if .Data.Agent.DisabledAt}}Switch on{{else}}Revoke access{{end}}</h2>
   {{if .Data.Agent.DisabledAt}}
   <p>This agent is switched off. Its key and connector sign-ins do not work and it is not woken.</p>
@@ -97,4 +106,6 @@
   <h2>Connect this assistant</h2>
   {{template "setup" .Data.MCPURL}}
 </section>
+</div>
+</div>
 {{end}}

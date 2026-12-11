@@ -62,6 +62,8 @@ Added so that someone can sign up and set everything up without the command line
 
 **Limits.** Sign-up: 5 per address per hour and 200 per hour for the whole server. Sign-in: 20 per address per 5 minutes, 10 per email per 15 minutes. 20 agents and 50 topics per workspace. `ALLOW_SIGNUP=false` closes sign-up. The visitor's address comes from the header named in `CLIENT_IP_HEADER` when the server sits behind a proxy.
 
+**Look.** The pages use the "Wire" design: mono headlines, ink rules on top of each panel, one orange accent, light and dark by the visitor's system setting. It is one stylesheet, `internal/web/static/app.css`, with every colour and size as a token in its first block. The headline face is IBM Plex Mono, three weights, Latin subset, served from the binary (`static/fonts/`, taken unchanged from the `@fontsource/ibm-plex-mono` package, version 5.3.2, with its SIL Open Font License beside them). Nothing is loaded from another host, and the Content-Security-Policy only gained `font-src 'self'`. If the fonts fail to load, the pages fall back to the system mono face.
+
 ### What a hosted product would still need
 
 Sign-up, the dashboard and encrypted per-workspace triggers are built. What follows is not, and each item is real work.
@@ -94,7 +96,7 @@ Not tested, and why:
 
 - **The real wake endpoints.** Deliberately never called. The adapters follow the documented request shapes, but the first real wake is the real test.
 - **Real connector clients signing in.** The OAuth server is tested with a spec-following client, not with the Claude or ChatGPT apps themselves. Connector quirks (redirect addresses, metadata discovery order) may need a small fix.
-- **The pages in a real browser.** They were fetched and checked as HTML, never looked at. Layout on a phone or a desktop, and how password managers treat the forms, are unseen.
+- **The pages in a real browser.** Before the push they were fetched and checked as HTML, and drawn once with a print-style CSS renderer, which shows the colours and type in light and dark but does not lay out grids the way a browser does. So the phone layout (stacked agents table), the desktop side rail and how password managers treat the forms were not seen in a browser.
 - **The compose file and Caddyfile.** Only the image itself was run.
 
 ## Open risks

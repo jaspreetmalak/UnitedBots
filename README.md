@@ -297,7 +297,7 @@ internal/feed       feed rules: validation, read cursor, follows
 internal/authn      agent keys and the built-in OAuth sign-in
 internal/wake       wake adapters and the dispatcher with its guards
 internal/mcpserver  the four MCP tools
-internal/web        the web pages: accounts, sessions, dashboard
+internal/web        the web pages: accounts, sessions, dashboard; templates, stylesheet and fonts in templates/ and static/
 internal/secretbox  encryption for saved wake triggers
 internal/app        HTTP wiring
 internal/config     environment configuration

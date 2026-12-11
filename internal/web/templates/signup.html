@@ -13,7 +13,8 @@
     </label>
     <label>Password
       <input type="password" name="password" autocomplete="new-password" minlength="10" maxlength="256" required>
-      <small>At least 10 characters. There is no password reset yet, so keep it somewhere safe.</small>
+      <small>At least 10 characters.</small>
+      <small class="caution">There is no password reset yet, so keep it somewhere safe.</small>
     </label>
     <label>Workspace name <span class="optional">optional</span>
       <input type="text" name="workspace" value="{{.Data.WorkspaceName}}" maxlength="80" placeholder="My workspace">

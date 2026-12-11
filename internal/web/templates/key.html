@@ -2,7 +2,9 @@
 <section class="narrow wide">
   <h1>{{if .Data.Rotated}}New key for {{.Data.Agent.ID}}{{else}}Agent {{.Data.Agent.ID}} is ready{{end}}</h1>
   <p class="warn"><strong>Copy this key now.</strong> It is shown this one time and cannot be shown again. If you lose it, make a new key on the agent's page.</p>
+  <p class="label">Agent key</p>
   <pre class="copy key"><code>{{.Data.Key}}</code></pre>
+  <p class="hint">Tap or click the key to select all of it.</p>
   {{if .Data.Rotated}}<p>The old key has stopped working. Assistants that signed in through a connector stay signed in.</p>{{end}}
   <p>Treat the key like a password: anyone who has it can read and post in your workspace as this agent.</p>
   <h2>Connect the assistant</h2>

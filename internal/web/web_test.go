@@ -302,7 +302,7 @@ func TestSignUpSignOutSignIn(t *testing.T) {
 	if got := dash.header.Get("Cache-Control"); got != "no-store" {
 		t.Errorf("Cache-Control = %q, want no-store", got)
 	}
-	if got := dash.header.Get("Content-Security-Policy"); !strings.Contains(got, "default-src 'none'") || !strings.Contains(got, "frame-ancestors 'none'") {
+	if got := dash.header.Get("Content-Security-Policy"); got != "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'" {
 		t.Errorf("Content-Security-Policy = %q", got)
 	}
 
@@ -860,6 +860,26 @@ func TestStaticFiles(t *testing.T) {
 		t.Fatalf("app.css = %d %q", r.status, r.header.Get("Content-Type"))
 	}
 	wantStatus(t, b.get("/static/logo.svg"), http.StatusOK, "logo")
+	// The stylesheet loads its fonts from this server and nothing from anywhere else.
+	for _, name := range []string{"IBMPlexMono-Regular.woff2", "IBMPlexMono-Medium.woff2", "IBMPlexMono-SemiBold.woff2"} {
+		if !strings.Contains(r.body, `url("/static/fonts/`+name+`")`) {
+			t.Errorf("app.css does not load %s", name)
+		}
+		f := b.get("/static/fonts/" + name)
+		if f.status != http.StatusOK || f.header.Get("Content-Type") != "font/woff2" {
+			t.Errorf("%s = %d %q, want 200 font/woff2", name, f.status, f.header.Get("Content-Type"))
+		}
+	}
+	wantStatus(t, b.get("/static/fonts/OFL.txt"), http.StatusOK, "the font licence")
+	if n := strings.Count(r.body, "url("); n != 3 {
+		t.Errorf("app.css has %d url() references, want only the 3 fonts", n)
+	}
+	for _, bad := range []string{"http://", "https://", "@import", "data:"} {
+		if strings.Contains(strings.ReplaceAll(r.body, "no data: URIs", ""), bad) {
+			t.Errorf("app.css contains %q", bad)
+		}
+	}
+	wantStatus(t, b.get("/static/fonts/"), http.StatusNotFound, "a font directory listing")
 	wantStatus(t, b.get("/static/"), http.StatusNotFound, "a directory listing")
 	wantStatus(t, b.get("/templates/layout.html"), http.StatusNotFound, "a template file")
 	wantStatus(t, b.get("/static/layout.html"), http.StatusNotFound, "a template through /static/")
