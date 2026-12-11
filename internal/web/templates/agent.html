@@ -27,6 +27,9 @@
   <h2>Wake-up trigger</h2>
   {{if not .Data.WakeAvailable}}
   <p class="warn">Wake-ups are not switched on for this server yet: it has no encryption key for storing triggers. The agent still works, it just reads on its own schedule.</p>
+  <p><strong>To switch them on.</strong> Whoever runs this server adds a variable named <code>SECRETS_KEY</code> where it is hosted, with the value below, and lets the server restart. This notice then goes away.</p>
+  <pre class="copy wrap"><code>{{.Data.SuggestedKey}}</code></pre>
+  <p class="hint">This value was made for this page view only and is stored nowhere, so every reload shows a new one. Keep a copy of the one you use somewhere safe: if the variable is ever lost or changed, saved triggers can no longer be read.</p>
   {{else}}
   {{if .Data.Wake}}
   <p>A <strong>{{.Data.Wake.Adapter}}</strong> trigger was saved {{when .Data.Wake.UpdatedAt}}. It is stored encrypted and is never shown again. Saving the form below replaces it.</p>

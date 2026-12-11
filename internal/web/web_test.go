@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"html"
 	"io"
 	"log/slog"
 	"net/http"
@@ -755,6 +756,57 @@ func TestWakeTriggersAreOffWithoutAKey(t *testing.T) {
 		t.Fatalf("a trigger was stored without a key: %+v", rows)
 	}
 	wantAbsent(t, r.body+x.logs.String(), "the page or the log", testTriggerToken, testTriggerURL)
+}
+
+// Without a key, the agent page hands whoever runs the server a fresh one to
+// copy into its environment. It must be a real key, new on every view, kept
+// out of the log, and gone once the server has a key.
+func TestAgentPageSuggestsAKeyOnlyWhileTheServerHasNone(t *testing.T) {
+	suggestion := regexp.MustCompile(`<pre class="copy wrap"><code>([^<]+)</code></pre>\s*<p class="hint">This value was made for this page view only`)
+	suggested := func(t *testing.T, body string) string {
+		t.Helper()
+		m := suggestion.FindStringSubmatch(body)
+		if m == nil {
+			t.Fatalf("the agent page suggests no key\n%s", body)
+		}
+		return html.UnescapeString(m[1])
+	}
+
+	x := newSite(t, func(o *Options) { o.Box = nil })
+	b := x.member("ann@example.com")
+	b.addAgent("claude")
+
+	page := b.get("/dashboard/agents/claude")
+	wantStatus(t, page, http.StatusOK, "agent page without a key")
+	if got := page.header.Get("Cache-Control"); got != "no-store" {
+		t.Errorf("the page with a suggested key has Cache-Control %q, want no-store", got)
+	}
+	if !strings.Contains(page.body, "SECRETS_KEY") {
+		t.Errorf("the page does not name the variable to set")
+	}
+	first := suggested(t, page.body)
+	key, err := secretbox.ParseKey(first)
+	if err != nil {
+		t.Fatalf("the suggested key is not one the server accepts: %v", err)
+	}
+	if _, err := secretbox.New(key); err != nil {
+		t.Fatalf("the suggested key cannot be used: %v", err)
+	}
+	second := suggested(t, b.get("/dashboard/agents/claude").body)
+	if first == second {
+		t.Fatalf("two page views suggested the same key")
+	}
+	wantAbsent(t, x.logs.String(), "the log", first, second)
+
+	// A server that has its key suggests nothing and never names the variable.
+	y := newSite(t, nil)
+	c := y.member("ann@example.com")
+	c.addAgent("claude")
+	withKey := c.get("/dashboard/agents/claude")
+	wantStatus(t, withKey, http.StatusOK, "agent page with a key")
+	if suggestion.MatchString(withKey.body) || strings.Contains(withKey.body, "SECRETS_KEY") {
+		t.Fatalf("a server that has a key still suggests one\n%s", withKey.body)
+	}
 }
 
 // --- Workspace isolation ---

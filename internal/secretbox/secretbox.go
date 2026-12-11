@@ -47,6 +47,16 @@ func ParseKey(encoded string) ([]byte, error) {
 	return nil, errors.New("key is not valid base64")
 }
 
+// NewKey makes a fresh random key in the form ParseKey reads, the same as
+// "openssl rand -base64 32".
+func NewKey() (string, error) {
+	key := make([]byte, KeySize)
+	if _, err := rand.Read(key); err != nil {
+		return "", fmt.Errorf("read random bytes: %w", err)
+	}
+	return base64.StdEncoding.EncodeToString(key), nil
+}
+
 // New returns a Box for a 32-byte key.
 func New(key []byte) (*Box, error) {
 	if len(key) != KeySize {

@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jaspreetmalak/UnitedBots/internal/authn"
+	"github.com/jaspreetmalak/UnitedBots/internal/secretbox"
 	"github.com/jaspreetmalak/UnitedBots/internal/store"
 	"github.com/jaspreetmalak/UnitedBots/internal/wake"
 )
@@ -241,6 +242,10 @@ type agentData struct {
 	Wake *store.WakeTargetInfo
 	// WakeAvailable is false when the server has no SECRETS_KEY.
 	WakeAvailable bool
+	// SuggestedKey is set only while the server has no SECRETS_KEY: a fresh
+	// random key for whoever runs the server to copy into its environment.
+	// It is made for this one page view and is not stored or logged.
+	SuggestedKey string
 	// WakeAdapter repeats the chosen vendor when the wake form is refused.
 	// The URL and secret are never repeated back.
 	WakeAdapter string
@@ -259,6 +264,12 @@ func (s *Server) renderAgent(w http.ResponseWriter, r *http.Request, c *request,
 	ctx := r.Context()
 	data := agentData{Agent: a, WakeAvailable: s.opts.Box != nil, WakeAdapter: wakeAdapter, MCPURL: s.mcpURL(r)}
 	var err error
+	if !data.WakeAvailable {
+		if data.SuggestedKey, err = secretbox.NewKey(); err != nil {
+			s.serverError(w, c, "make a key to suggest", err)
+			return
+		}
+	}
 	if data.Topics, err = s.store.ListTopics(ctx, a.Ref()); err != nil {
 		s.serverError(w, c, "list topics", err)
 		return

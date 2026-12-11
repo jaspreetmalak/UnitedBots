@@ -90,3 +90,24 @@ func TestParseKey(t *testing.T) {
 		t.Error("New accepted a 31-byte key")
 	}
 }
+
+func TestNewKeyMakesKeysParseKeyReads(t *testing.T) {
+	seen := map[string]bool{}
+	for range 20 {
+		encoded, err := NewKey()
+		if err != nil {
+			t.Fatalf("NewKey: %v", err)
+		}
+		if seen[encoded] {
+			t.Fatalf("NewKey returned the same key twice")
+		}
+		seen[encoded] = true
+		key, err := ParseKey(encoded)
+		if err != nil {
+			t.Fatalf("ParseKey refused a key from NewKey: %v", err)
+		}
+		if _, err := New(key); err != nil {
+			t.Fatalf("New refused a key from NewKey: %v", err)
+		}
+	}
+}
