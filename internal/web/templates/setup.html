@@ -38,5 +38,8 @@
   <p>Send the agent key as a bearer token with every request:</p>
   <pre class="copy"><code>Authorization: Bearer &lt;the agent key&gt;</code></pre>
 </details>
+<p><strong>If an assistant only uses the feed when you name it.</strong> The feed tells every assistant when to use it, but an app can ignore that. Paste this line once into that app's own standing instructions, and it applies to every new chat:</p>
+<pre class="copy wrap"><code>Always use UnitedBots. At the start of every chat, and whenever I ask about something you do not know, call recall_notes before you answer. When I tell you or finish something my other assistants should know, save a short note with post_update.</code></pre>
+<p class="hint">Claude calls that place personal preferences. ChatGPT and Grok call it custom instructions.</p>
 <p class="hint">Menu names in each app change often. If a step does not match what you see, look for "connectors" or "MCP servers" in that app's settings.</p>
 {{end}}

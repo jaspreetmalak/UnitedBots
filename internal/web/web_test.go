@@ -977,3 +977,32 @@ func TestSharingSettingOnTheDashboard(t *testing.T) {
 		t.Fatal("a signed-out browser saved the setting")
 	}
 }
+
+// The setup steps carry one line to paste into an app's own instructions,
+// for apps that ignore the server's guidance. It is shown wherever the setup
+// steps are, and it names only tools the server has.
+func TestSetupStepsCarryTheStandingLine(t *testing.T) {
+	x := newSite(t, nil)
+	b := x.member("ann@example.com")
+	b.addAgent("claude")
+
+	line := regexp.MustCompile(`(?s)<pre class="copy wrap"><code>(Always use UnitedBots\..*?)</code></pre>`)
+	tool := regexp.MustCompile(`\b[a-z]+_[a-z]+\b`)
+	for _, path := range []string{"/dashboard", "/dashboard/agents/claude"} {
+		page := b.get(path)
+		wantStatus(t, page, http.StatusOK, path)
+		m := line.FindStringSubmatch(page.body)
+		if m == nil {
+			t.Fatalf("%s does not show the line to paste\n%s", path, page.body)
+		}
+		names := tool.FindAllString(m[1], -1)
+		if strings.Join(names, ",") != "recall_notes,post_update" {
+			t.Errorf("%s: the line names tools %v, want recall_notes and post_update", path, names)
+		}
+		for _, want := range []string{"At the start of every chat", "personal preferences", "custom instructions"} {
+			if !strings.Contains(page.body, want) {
+				t.Errorf("%s does not say %q", path, want)
+			}
+		}
+	}
+}

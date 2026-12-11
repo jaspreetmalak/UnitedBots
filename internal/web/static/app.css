@@ -554,6 +554,9 @@ pre.copy {
   -webkit-user-select: all; user-select: all;
 }
 pre.copy code { background: none; padding: 0; font-size: inherit; overflow-wrap: normal; }
+/* A sentence to copy, not a single token: wrap it instead of scrolling. */
+pre.copy.wrap { white-space: pre-wrap; overflow-x: visible; }
+pre.copy.wrap code { overflow-wrap: anywhere; }
 pre.key {
   padding: var(--s4);
   background: var(--field);
